@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { UserRole } from "@prisma/client";
 import { isSessionExpired } from "@/lib/auth";
 import { generateToken, hashPassword, hashToken, normalizeIdentifier, verifyPassword } from "@/lib/crypto";
-import { validateAttachmentFile } from "@/lib/cloudinary";
+import { validateAttachmentFile } from "@/lib/storage";
 import { isInvitationUsable } from "@/app/api/invitations/accept/route";
 import {
   MAX_ATTACHMENT_BYTES,

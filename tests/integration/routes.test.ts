@@ -21,12 +21,12 @@ vi.mock("next/headers", () => ({
 }));
 
 const mockPrisma = {
-  $queryRaw: vi.fn(),
-  $executeRaw: vi.fn(),
   $transaction: vi.fn(),
+  organization: { create: vi.fn() },
   user: { findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
+  session: { create: vi.fn(), findUnique: vi.fn(), deleteMany: vi.fn() },
   invitation: { findMany: vi.fn(), create: vi.fn() },
-  category: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+  category: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn(), createMany: vi.fn(), update: vi.fn() },
   request: {
     findMany: vi.fn(),
     findFirst: vi.fn(),
@@ -43,23 +43,20 @@ vi.mock("@/lib/db", () => ({
   withTenantContext: vi.fn(async (_user, fn) => fn(mockPrisma)),
 }));
 
-vi.mock("@/lib/cloudinary", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/cloudinary")>();
+vi.mock("@/lib/storage", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/storage")>();
   return {
     ...actual,
     uploadPrivateAttachment: vi.fn(async ({ file, uploaderId }) => ({
-      publicId: `requestflow93/${ORG_A}/${REQ_ID}/file1`,
+      publicId: `${ORG_A}/${REQ_ID}/88888888-8888-4888-8888-888888888888`,
       originalFilename: file.name,
       mimeType: file.type,
       size: file.size,
       resourceType: "raw" as const,
-      format: "pdf",
       uploadedAt: new Date().toISOString(),
       uploadedById: uploaderId,
     })),
-    getSignedAttachmentUrl: vi.fn(
-      () => "https://api.cloudinary.com/v1_1/demo/raw/download?signature=mock"
-    ),
+    readPrivateAttachment: vi.fn(async () => Buffer.from("%PDF-1.4 mock")),
     deletePrivateAttachment: vi.fn(async () => undefined),
   };
 });
@@ -72,20 +69,20 @@ function setAuthUser(role: UserRole, orgId = ORG_A) {
         ? USER_REVIEWER
         : USER_CREATOR;
   mockCookieStore.get.mockReturnValue({ value: "valid-session-token" });
-  mockPrisma.$queryRaw.mockResolvedValueOnce([
-    {
-      session_id: "sess-1",
-      expires_at: new Date(Date.now() + 60_000),
-      user_id: id,
-      organization_id: orgId,
-      organization_name: "Acme",
+  mockPrisma.session.findUnique.mockResolvedValue({
+    id: "sess-1",
+    expiresAt: new Date(Date.now() + 60_000),
+    user: {
+      id,
+      organizationId: orgId,
       name: "Test User",
       email: "test@acme.com",
       username: "testuser",
       role,
-      reviewer_id: role === UserRole.CREATOR ? USER_REVIEWER : null,
+      reviewerId: role === UserRole.CREATOR ? USER_REVIEWER : null,
+      organization: { id: orgId, name: "Acme" },
     },
-  ]);
+  });
 }
 
 function jsonRequest(url: string, method: string, body?: unknown) {
@@ -96,7 +93,7 @@ function jsonRequest(url: string, method: string, body?: unknown) {
   });
 }
 
-describe("API Route Handler Integration (mocked DB & Cloudinary)", () => {
+describe("API Route Handler Integration (mocked DB & local storage)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockPrisma.$transaction.mockImplementation(async (fn) => fn(mockPrisma));
@@ -104,19 +101,19 @@ describe("API Route Handler Integration (mocked DB & Cloudinary)", () => {
 
   it("registers an organization atomically and returns 201", async () => {
     const { POST } = await import("@/app/api/auth/register/route");
-    mockPrisma.$queryRaw.mockResolvedValueOnce([
-      {
-        user_id: USER_ADMIN,
-        organization_id: ORG_A,
-        organization_name: "Acme",
-        name: "Alice",
-        email: "alice@acme.com",
-        username: "alice",
-        role: UserRole.COMPANY_ADMIN,
-        reviewer_id: null,
-      },
-    ]);
-    mockPrisma.$executeRaw.mockResolvedValueOnce(1);
+    mockPrisma.user.findFirst.mockResolvedValue(null);
+    mockPrisma.organization.create.mockResolvedValue({ id: ORG_A, name: "Acme" });
+    mockPrisma.user.create.mockResolvedValue({
+      id: USER_ADMIN,
+      organizationId: ORG_A,
+      name: "Alice",
+      email: "alice@acme.com",
+      username: "alice",
+      role: UserRole.COMPANY_ADMIN,
+      reviewerId: null,
+    });
+    mockPrisma.category.createMany.mockResolvedValue({ count: 6 });
+    mockPrisma.session.create.mockResolvedValue({ id: "s1" });
 
     const res = await POST(
       jsonRequest("http://localhost:3000/api/auth/register", "POST", {
@@ -204,7 +201,7 @@ describe("API Route Handler Integration (mocked DB & Cloudinary)", () => {
       revisionNumber: 1,
     });
     mockPrisma.request.create.mockResolvedValue({
-      id: "88888888-8888-8888-8888-888888888888",
+      id: "88888888-8888-4888-8888-888888888888",
       status: RequestStatus.DRAFT,
       revisionNumber: 2,
       previousRequestId: REQ_ID,
@@ -220,9 +217,10 @@ describe("API Route Handler Integration (mocked DB & Cloudinary)", () => {
     expect(data.request.status).toBe(RequestStatus.DRAFT);
   });
 
-  it("enforces attachment authorization and redirects to signed URL on GET", async () => {
+  it("enforces attachment authorization and streams local attachment on GET", async () => {
     const { GET } = await import("@/app/api/requests/[id]/attachments/route");
     setAuthUser(UserRole.REVIEWER, ORG_A);
+    const publicId = `${ORG_A}/${REQ_ID}/88888888-8888-4888-8888-888888888888`;
     mockPrisma.request.findFirst.mockResolvedValue({
       id: REQ_ID,
       organizationId: ORG_A,
@@ -231,12 +229,11 @@ describe("API Route Handler Integration (mocked DB & Cloudinary)", () => {
       status: RequestStatus.SUBMITTED,
       attachments: [
         {
-          publicId: `requestflow93/${ORG_A}/${REQ_ID}/file1`,
+          publicId,
           originalFilename: "quote.pdf",
           mimeType: "application/pdf",
-          size: 1024,
+          size: 13,
           resourceType: "raw",
-          format: "pdf",
           uploadedAt: new Date().toISOString(),
           uploadedById: USER_CREATOR,
         },
@@ -244,12 +241,13 @@ describe("API Route Handler Integration (mocked DB & Cloudinary)", () => {
     });
 
     const url = `http://localhost:3000/api/requests/${REQ_ID}/attachments?publicId=${encodeURIComponent(
-      `requestflow93/${ORG_A}/${REQ_ID}/file1`
+      publicId
     )}`;
     const res = await GET(new NextRequest(url), {
       params: Promise.resolve({ id: REQ_ID }),
     });
-    expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toContain("cloudinary.com");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("application/pdf");
+    expect(await res.text()).toContain("%PDF-1.4 mock");
   });
 });

@@ -1,71 +1,53 @@
-import { execSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrismaClient, RequestStatus, UserRole } from "@prisma/client";
 import { hashPassword } from "@/lib/crypto";
 import { AppError } from "@/lib/errors";
 
-function getIsolatedTestDbUrl(): string | null {
-  if (process.env.TEST_DATABASE_URL) return process.env.TEST_DATABASE_URL;
-  const base = process.env.NEON_CONNECTION_STRING;
-  if (!base) return null;
-  const url = new URL(base);
-  url.searchParams.set("schema", "rf93_test");
-  return url.toString();
-}
+const tempDbPath = path.join(os.tmpdir(), `rf93-db-test-${Date.now()}.db`);
+const tempDbUrl = `file:${tempDbPath}`;
+process.env.LOCAL_DEMO_DB_URL = tempDbUrl;
 
-const isolatedUrl = getIsolatedTestDbUrl();
-if (isolatedUrl) {
-  process.env.NEON_CONNECTION_STRING = isolatedUrl;
-  process.env.NEON_RUNTIME_CONNECTION_STRING = isolatedUrl;
-}
-
-let dbAvailable = false;
-let testPrisma: PrismaClient | null = null;
+let testPrisma: PrismaClient;
 let transitionRequestStatus: typeof import("@/lib/requests").transitionRequestStatus;
 let reviseRejectedRequest: typeof import("@/lib/requests").reviseRejectedRequest;
 let getAuthorizedRequest: typeof import("@/lib/requests").getAuthorizedRequest;
 
-describe("PostgreSQL Concurrency & Tenancy Integration (isolated schema)", () => {
+describe("SQLite Concurrency & Tenancy Integration", () => {
   beforeAll(async () => {
-    if (!isolatedUrl) return;
-    try {
-      execSync("npx prisma db push --skip-generate --accept-data-loss", {
-        env: { ...process.env, NEON_CONNECTION_STRING: isolatedUrl },
-        stdio: "pipe",
-      });
-      testPrisma = new PrismaClient({
-        datasources: { db: { url: isolatedUrl } },
-      });
-      await testPrisma.$queryRaw`SELECT 1`;
-      const requestsMod = await import("@/lib/requests");
-      transitionRequestStatus = requestsMod.transitionRequestStatus;
-      reviseRejectedRequest = requestsMod.reviseRejectedRequest;
-      getAuthorizedRequest = requestsMod.getAuthorizedRequest;
-      dbAvailable = true;
-    } catch {
-      dbAvailable = false;
-    }
-  }, 60_000);
+    const baseDb = path.resolve(process.cwd(), "prisma", "local-demo.db");
+    fs.copyFileSync(baseDb, tempDbPath);
+    testPrisma = new PrismaClient({
+      datasources: { db: { url: tempDbUrl } },
+    });
+    await testPrisma.requestHistory.deleteMany();
+    await testPrisma.request.deleteMany();
+    await testPrisma.invitation.deleteMany();
+    await testPrisma.session.deleteMany();
+    await testPrisma.category.deleteMany();
+    await testPrisma.user.deleteMany();
+    await testPrisma.organization.deleteMany();
+
+    const requestsMod = await import("@/lib/requests");
+    transitionRequestStatus = requestsMod.transitionRequestStatus;
+    reviseRejectedRequest = requestsMod.reviseRejectedRequest;
+    getAuthorizedRequest = requestsMod.getAuthorizedRequest;
+  });
 
   afterAll(async () => {
-    if (testPrisma) {
-      await testPrisma.requestHistory.deleteMany();
-      await testPrisma.request.deleteMany();
-      await testPrisma.invitation.deleteMany();
-      await testPrisma.session.deleteMany();
-      await testPrisma.category.deleteMany();
-      await testPrisma.user.deleteMany();
-      await testPrisma.organization.deleteMany();
-      await testPrisma.$disconnect();
+    await testPrisma?.$disconnect();
+    const { prisma } = await import("@/lib/db");
+    await prisma.$disconnect();
+    try {
+      fs.rmSync(tempDbPath, { force: true });
+    } catch {
+      // Windows SQLite file handle release may lag briefly
     }
   });
 
-  it("allows exactly one concurrent transition (Approve vs Cancel) and preserves audit consistency", async (ctx) => {
-    if (!dbAvailable || !testPrisma) {
-      ctx.skip();
-      return;
-    }
-
+  it("allows exactly one concurrent transition (Approve vs Cancel) and preserves audit consistency", async () => {
     const suffix = Date.now().toString();
     const org = await testPrisma.organization.create({
       data: { name: `Concurrency Org ${suffix}` },
@@ -162,12 +144,7 @@ describe("PostgreSQL Concurrency & Tenancy Integration (isolated schema)", () =>
     expect(history[0].newStatus).toBe(finalReq.status);
   });
 
-  it("enforces cross-tenant isolation and preserves original rejected request on revision", async (ctx) => {
-    if (!dbAvailable || !testPrisma) {
-      ctx.skip();
-      return;
-    }
-
+  it("enforces cross-tenant isolation and preserves original rejected request on revision", async () => {
     const suffix = `${Date.now()}_iso`;
     const passwordHash = await hashPassword("Password123!");
     const orgA = await testPrisma.organization.create({
@@ -212,7 +189,6 @@ describe("PostgreSQL Concurrency & Tenancy Integration (isolated schema)", () =>
       },
     });
 
-    // Cross-tenant admin cannot view Org A's request
     await expect(
       getAuthorizedRequest(rejectedReq.id, {
         id: adminB.id,
@@ -226,7 +202,6 @@ describe("PostgreSQL Concurrency & Tenancy Integration (isolated schema)", () =>
       })
     ).rejects.toThrowError(/not found/i);
 
-    // Creator A creates revision -> new Draft v2, original remains REJECTED
     const rev = await reviseRejectedRequest(rejectedReq.id, {
       id: creatorA.id,
       organizationId: orgA.id,
