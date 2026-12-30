@@ -39,6 +39,13 @@ yarn-error.log*
 # assignment source PDF
 Full_Stack_Assignment_PRD.pdf
 
+# local sqlite database & private attachment storage
+/prisma/*.db
+/prisma/*.db-journal
+/prisma/*.db-wal
+/prisma/*.db-shm
+/storage/
+
 # vercel
 .vercel
 

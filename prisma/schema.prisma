@@ -3,8 +3,8 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("NEON_CONNECTION_STRING")
+  provider = "sqlite"
+  url      = "file:./local-demo.db"
 }
 
 enum UserRole {
@@ -34,7 +34,7 @@ enum AuditAction {
 }
 
 model Organization {
-  id        String   @id @default(uuid()) @db.Uuid
+  id        String   @id @default(uuid())
   name      String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -47,14 +47,14 @@ model Organization {
 }
 
 model User {
-  id             String   @id @default(uuid()) @db.Uuid
-  organizationId String   @db.Uuid
+  id             String   @id @default(uuid())
+  organizationId String
   name           String
   email          String   @unique
   username       String   @unique
   passwordHash   String
   role           UserRole
-  reviewerId     String?  @db.Uuid
+  reviewerId     String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -74,8 +74,8 @@ model User {
 }
 
 model Session {
-  id        String   @id @default(uuid()) @db.Uuid
-  userId    String   @db.Uuid
+  id        String   @id @default(uuid())
+  userId    String
   tokenHash String   @unique
   expiresAt DateTime
   createdAt DateTime @default(now())
@@ -87,12 +87,12 @@ model Session {
 }
 
 model Invitation {
-  id                 String    @id @default(uuid()) @db.Uuid
-  organizationId     String    @db.Uuid
+  id                 String    @id @default(uuid())
+  organizationId     String
   email              String
   role               UserRole
-  assignedReviewerId String?   @db.Uuid
-  invitedById        String    @db.Uuid
+  assignedReviewerId String?
+  invitedById        String
   tokenHash          String    @unique
   expiresAt          DateTime
   consumedAt         DateTime?
@@ -106,8 +106,8 @@ model Invitation {
 }
 
 model Category {
-  id             String   @id @default(uuid()) @db.Uuid
-  organizationId String   @db.Uuid
+  id             String   @id @default(uuid())
+  organizationId String
   name           String
   isActive       Boolean  @default(true)
   createdAt      DateTime @default(now())
@@ -121,17 +121,17 @@ model Category {
 }
 
 model Request {
-  id                String        @id @default(uuid()) @db.Uuid
-  organizationId    String        @db.Uuid
-  creatorId         String        @db.Uuid
-  reviewerId        String?       @db.Uuid
-  categoryId        String        @db.Uuid
+  id                String        @id @default(uuid())
+  organizationId    String
+  creatorId         String
+  reviewerId        String?
+  categoryId        String
   title             String
   description       String
   attachments       Json          @default("[]")
   status            RequestStatus @default(DRAFT)
   reviewerNote      String?
-  previousRequestId String?       @db.Uuid
+  previousRequestId String?
   revisionNumber    Int           @default(1)
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
@@ -154,10 +154,10 @@ model Request {
 }
 
 model RequestHistory {
-  id             String         @id @default(uuid()) @db.Uuid
-  organizationId String         @db.Uuid
-  requestId      String         @db.Uuid
-  actorId        String         @db.Uuid
+  id             String         @id @default(uuid())
+  organizationId String
+  requestId      String
+  actorId        String
   action         AuditAction
   previousStatus RequestStatus?
   newStatus      RequestStatus?

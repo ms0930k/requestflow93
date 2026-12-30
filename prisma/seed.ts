@@ -1,8 +1,23 @@
+import path from "node:path";
+import bcrypt from "bcrypt";
 import { AuditAction, PrismaClient, RequestStatus, UserRole } from "@prisma/client";
-import { hashPassword } from "../src/lib/crypto";
-import { DEFAULT_CATEGORIES } from "../src/lib/requests";
 
-const prisma = new PrismaClient();
+const DEFAULT_CATEGORIES = [
+  "HR",
+  "IT",
+  "Finance",
+  "Procurement",
+  "Operations",
+  "General",
+] as const;
+
+const dbUrl =
+  process.env.LOCAL_DEMO_DB_URL?.trim() ||
+  `file:${path.resolve(process.cwd(), "prisma", "local-demo.db")}`;
+
+const prisma = new PrismaClient({
+  datasources: { db: { url: dbUrl } },
+});
 
 async function seedOrg(params: {
   orgName: string;
@@ -186,14 +201,12 @@ async function main() {
     throw new Error("Refusing to run demo seed in production.");
   }
 
-  const demoPassword = process.env.DEMO_SEED_PASSWORD;
-  if (!demoPassword || demoPassword.length < 8) {
-    throw new Error(
-      "Set DEMO_SEED_PASSWORD (min 8 chars) in your environment before running db:seed."
-    );
+  const demoPassword = process.env.DEMO_SEED_PASSWORD || "DemoPass123!";
+  if (demoPassword.length < 8) {
+    throw new Error("DEMO_SEED_PASSWORD must be at least 8 characters.");
   }
 
-  const passwordHash = await hashPassword(demoPassword);
+  const passwordHash = await bcrypt.hash(demoPassword, 12);
 
   await seedOrg({
     orgName: "Northstar Logistics",
