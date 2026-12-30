@@ -1,0 +1,173 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("NEON_CONNECTION_STRING")
+}
+
+enum UserRole {
+  COMPANY_ADMIN
+  REVIEWER
+  CREATOR
+}
+
+enum RequestStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum AuditAction {
+  REQUEST_CREATED
+  DRAFT_UPDATED
+  ATTACHMENT_ADDED
+  ATTACHMENT_REMOVED
+  REQUEST_SUBMITTED
+  REQUEST_APPROVED
+  REQUEST_REJECTED
+  REQUEST_CANCELLED
+  REVISION_CREATED
+}
+
+model Organization {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users       User[]
+  categories  Category[]
+  invitations Invitation[]
+  requests    Request[]
+  history     RequestHistory[]
+}
+
+model User {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String
+  email          String   @unique
+  username       String   @unique
+  passwordHash   String
+  role           UserRole
+  reviewerId     String?  @db.Uuid
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization        Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  reviewer            User?            @relation("ReviewerCreators", fields: [reviewerId, organizationId], references: [id, organizationId], onDelete: NoAction, onUpdate: NoAction)
+  creators            User[]           @relation("ReviewerCreators")
+  sessions            Session[]
+  sentInvitations     Invitation[]     @relation("InvitedBy")
+  reviewerInvitations Invitation[]     @relation("AssignedReviewer")
+  createdRequests     Request[]        @relation("RequestCreator")
+  assignedRequests    Request[]        @relation("RequestReviewer")
+  historyActions      RequestHistory[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId, role])
+  @@index([organizationId, reviewerId])
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Invitation {
+  id                 String    @id @default(uuid()) @db.Uuid
+  organizationId     String    @db.Uuid
+  email              String
+  role               UserRole
+  assignedReviewerId String?   @db.Uuid
+  invitedById        String    @db.Uuid
+  tokenHash          String    @unique
+  expiresAt          DateTime
+  consumedAt         DateTime?
+  createdAt          DateTime  @default(now())
+
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  invitedBy        User         @relation("InvitedBy", fields: [invitedById, organizationId], references: [id, organizationId], onDelete: NoAction, onUpdate: NoAction)
+  assignedReviewer User?        @relation("AssignedReviewer", fields: [assignedReviewerId, organizationId], references: [id, organizationId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([organizationId, createdAt])
+}
+
+model Category {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  requests     Request[]
+
+  @@unique([organizationId, name])
+  @@unique([id, organizationId])
+}
+
+model Request {
+  id                String        @id @default(uuid()) @db.Uuid
+  organizationId    String        @db.Uuid
+  creatorId         String        @db.Uuid
+  reviewerId        String?       @db.Uuid
+  categoryId        String        @db.Uuid
+  title             String
+  description       String
+  attachments       Json          @default("[]")
+  status            RequestStatus @default(DRAFT)
+  reviewerNote      String?
+  previousRequestId String?       @db.Uuid
+  revisionNumber    Int           @default(1)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  submittedAt       DateTime?
+  reviewedAt        DateTime?
+
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  creator         User             @relation("RequestCreator", fields: [creatorId, organizationId], references: [id, organizationId], onDelete: NoAction, onUpdate: NoAction)
+  reviewer        User?            @relation("RequestReviewer", fields: [reviewerId, organizationId], references: [id, organizationId], onDelete: NoAction, onUpdate: NoAction)
+  category        Category         @relation(fields: [categoryId, organizationId], references: [id, organizationId], onDelete: NoAction, onUpdate: NoAction)
+  previousRequest Request?         @relation("RequestRevisions", fields: [previousRequestId, organizationId], references: [id, organizationId], onDelete: NoAction, onUpdate: NoAction)
+  revisions       Request[]        @relation("RequestRevisions")
+  history         RequestHistory[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, creatorId, createdAt])
+  @@index([organizationId, reviewerId, status, createdAt])
+  @@index([previousRequestId])
+}
+
+model RequestHistory {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @db.Uuid
+  requestId      String         @db.Uuid
+  actorId        String         @db.Uuid
+  action         AuditAction
+  previousStatus RequestStatus?
+  newStatus      RequestStatus?
+  note           String?
+  metadata       Json?
+  createdAt      DateTime       @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  request      Request      @relation(fields: [requestId, organizationId], references: [id, organizationId], onDelete: NoAction, onUpdate: NoAction)
+  actor        User         @relation(fields: [actorId, organizationId], references: [id, organizationId], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([organizationId, requestId, createdAt])
+}
