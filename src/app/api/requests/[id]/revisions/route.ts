@@ -1,0 +1,21 @@
+import { NextRequest } from "next/server";
+import { requireAuth } from "@/lib/auth";
+import { jsonError, jsonOk } from "@/lib/errors";
+import { getRevisionLineage } from "@/lib/requests";
+import { uuidSchema } from "@/lib/validation";
+
+export async function GET(
+  _request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const user = await requireAuth();
+    const { id } = await context.params;
+    const requestId = uuidSchema.parse(id);
+
+    const revisions = await getRevisionLineage(requestId, user);
+    return jsonOk({ revisions });
+  } catch (err) {
+    return jsonError(err);
+  }
+}
