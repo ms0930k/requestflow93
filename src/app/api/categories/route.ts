@@ -36,15 +36,16 @@ export async function POST(request: NextRequest) {
     const input = createCategorySchema.parse(body);
 
     const category = await withTenantContext(admin, async (tx) => {
-      const existing = await tx.category.findFirst({
-        where: {
-          organizationId: admin.organizationId,
-          name: { equals: input.name, mode: "insensitive" },
-        },
-        select: { id: true },
+      const existingCats = await tx.category.findMany({
+        where: { organizationId: admin.organizationId },
+        select: { name: true },
       });
 
-      if (existing) {
+      if (
+        existingCats.some(
+          (c) => c.name.toLowerCase() === input.name.toLowerCase()
+        )
+      ) {
         throw new AppError(
           "DUPLICATE_CATEGORY",
           "A category with this name already exists.",

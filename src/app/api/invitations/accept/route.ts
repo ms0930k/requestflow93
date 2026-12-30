@@ -1,32 +1,10 @@
 import { NextRequest } from "next/server";
-import { Prisma, UserRole } from "@prisma/client";
+import { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { assertCsrf, createSession, setSessionCookie } from "@/lib/auth";
 import { hashPassword, hashToken, normalizeIdentifier } from "@/lib/crypto";
 import { AppError, jsonError, jsonOk } from "@/lib/errors";
 import { acceptInvitationSchema } from "@/lib/validation";
-
-interface InvitationLookupRow {
-  id: string;
-  organization_id: string;
-  organization_name: string;
-  email: string;
-  role: UserRole;
-  assigned_reviewer_id: string | null;
-  expires_at: Date;
-  consumed_at: Date | null;
-}
-
-interface AcceptedUserRow {
-  user_id: string;
-  organization_id: string;
-  organization_name: string;
-  name: string;
-  email: string;
-  username: string;
-  role: UserRole;
-  reviewer_id: string | null;
-}
 
 export function isInvitationUsable(
   invitation: { consumedAt: Date | null; expiresAt: Date },
@@ -43,18 +21,14 @@ export async function GET(request: NextRequest) {
     }
 
     const tokenHash = hashToken(token);
-    const rows = await prisma.$queryRaw<InvitationLookupRow[]>`
-      SELECT * FROM rf93_lookup_invitation(${tokenHash})
-    `;
-    const invitation = rows[0];
+    const invitation = await prisma.invitation.findUnique({
+      where: { tokenHash },
+      include: {
+        organization: { select: { id: true, name: true } },
+      },
+    });
 
-    if (
-      !invitation ||
-      !isInvitationUsable({
-        consumedAt: invitation.consumed_at,
-        expiresAt: invitation.expires_at,
-      })
-    ) {
+    if (!invitation || !isInvitationUsable(invitation)) {
       throw new AppError(
         "INVALID_INVITATION",
         "This invitation is invalid, expired, or has already been used.",
@@ -66,8 +40,8 @@ export async function GET(request: NextRequest) {
       invitation: {
         email: invitation.email,
         role: invitation.role,
-        organizationName: invitation.organization_name,
-        expiresAt: invitation.expires_at,
+        organizationName: invitation.organization.name,
+        expiresAt: invitation.expiresAt,
       },
     });
   } catch (err) {
@@ -85,16 +59,18 @@ export async function POST(request: NextRequest) {
     const username = normalizeIdentifier(input.username);
     const now = new Date();
 
-    const rows = await prisma.$queryRaw<InvitationLookupRow[]>`
-      SELECT * FROM rf93_lookup_invitation(${tokenHash})
-    `;
-    const invitation = rows[0];
+    const invitation = await prisma.invitation.findUnique({
+      where: { tokenHash },
+      include: {
+        organization: { select: { id: true, name: true } },
+      },
+    });
 
     if (!invitation) {
       throw new AppError("INVALID_INVITATION", "Invitation not found.", 404);
     }
 
-    if (invitation.consumed_at) {
+    if (invitation.consumedAt) {
       throw new AppError(
         "INVITATION_CONSUMED",
         "This invitation has already been used.",
@@ -102,7 +78,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (invitation.expires_at.getTime() <= now.getTime()) {
+    if (invitation.expiresAt.getTime() <= now.getTime()) {
       throw new AppError(
         "INVITATION_EXPIRED",
         "This invitation has expired.",
@@ -110,19 +86,36 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const existingUser = await prisma.user.findFirst({
+      where: {
+        OR: [{ email: invitation.email }, { username }],
+      },
+      select: { email: true, username: true },
+    });
+
+    if (existingUser) {
+      throw new AppError(
+        "DUPLICATE_USER",
+        existingUser.email === invitation.email
+          ? "An account with this email already exists."
+          : "This username is already taken.",
+        409
+      );
+    }
+
     const passwordHash = await hashPassword(input.password);
 
     const { user, session } = await prisma.$transaction(async (tx) => {
-      const acceptedRows = await tx.$queryRaw<AcceptedUserRow[]>`
-        SELECT * FROM rf93_accept_invitation(
-          ${tokenHash},
-          ${input.name.trim()},
-          ${username},
-          ${passwordHash}
-        )
-      `;
-      const createdUser = acceptedRows[0];
-      if (!createdUser) {
+      const consumed = await tx.invitation.updateMany({
+        where: {
+          id: invitation.id,
+          consumedAt: null,
+          expiresAt: { gt: now },
+        },
+        data: { consumedAt: now },
+      });
+
+      if (consumed.count !== 1) {
         throw new AppError(
           "INVITATION_UNAVAILABLE",
           "This invitation is no longer available.",
@@ -130,7 +123,31 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const sess = await createSession(createdUser.user_id, tx);
+      const createdUser = await tx.user.create({
+        data: {
+          organizationId: invitation.organizationId,
+          name: input.name.trim(),
+          email: invitation.email,
+          username,
+          passwordHash,
+          role: invitation.role,
+          reviewerId:
+            invitation.role === UserRole.CREATOR
+              ? invitation.assignedReviewerId
+              : null,
+        },
+        select: {
+          id: true,
+          organizationId: true,
+          name: true,
+          email: true,
+          username: true,
+          role: true,
+          reviewerId: true,
+        },
+      });
+
+      const sess = await createSession(createdUser.id, tx);
       return { user: createdUser, session: sess };
     });
 
@@ -139,32 +156,13 @@ export async function POST(request: NextRequest) {
     return jsonOk(
       {
         user: {
-          id: user.user_id,
-          organizationId: user.organization_id,
-          organizationName: user.organization_name,
-          name: user.name,
-          email: user.email,
-          username: user.username,
-          role: user.role,
-          reviewerId: user.reviewer_id,
+          ...user,
+          organizationName: invitation.organization.name,
         },
       },
       201
     );
   } catch (err) {
-    if (
-      err instanceof Prisma.PrismaClientKnownRequestError &&
-      err.code === "P2010" &&
-      (err.meta as { code?: string } | undefined)?.code === "23505"
-    ) {
-      return jsonError(
-        new AppError(
-          "DUPLICATE_USER",
-          "An account with this email or username already exists.",
-          409
-        )
-      );
-    }
     return jsonError(err);
   }
 }

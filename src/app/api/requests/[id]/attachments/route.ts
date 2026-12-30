@@ -4,9 +4,9 @@ import { withTenantContext } from "@/lib/db";
 import { assertCsrf, requireAuth } from "@/lib/auth";
 import {
   deletePrivateAttachment,
-  getSignedAttachmentUrl,
+  readPrivateAttachment,
   uploadPrivateAttachment,
-} from "@/lib/cloudinary";
+} from "@/lib/storage";
 import { AppError, jsonError, jsonOk } from "@/lib/errors";
 import { getAuthorizedRequest, REQUEST_INCLUDE } from "@/lib/requests";
 import {
@@ -26,7 +26,11 @@ export async function GET(
 
     const publicId = request.nextUrl.searchParams.get("publicId")?.trim();
     if (!publicId) {
-      throw new AppError("INVALID_INPUT", "Attachment publicId is required.", 400);
+      throw new AppError(
+        "INVALID_INPUT",
+        "Attachment publicId is required.",
+        400
+      );
     }
 
     const req = await getAuthorizedRequest(requestId, user);
@@ -37,13 +41,19 @@ export async function GET(
       throw new AppError("NOT_FOUND", "Attachment not found.", 404);
     }
 
-    const signedUrl = getSignedAttachmentUrl(attachment);
+    const buffer = await readPrivateAttachment(attachment);
+    const safeFilename = attachment.originalFilename.replace(/["\r\n\\]/g, "_");
 
-    if (request.nextUrl.searchParams.get("mode") === "json") {
-      return jsonOk({ url: signedUrl });
-    }
-
-    return NextResponse.redirect(signedUrl, 302);
+    return new NextResponse(new Uint8Array(buffer), {
+      status: 200,
+      headers: {
+        "Content-Type": attachment.mimeType,
+        "Content-Length": String(buffer.byteLength),
+        "Content-Disposition": `inline; filename="${safeFilename}"`,
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, no-store",
+      },
+    });
   } catch (err) {
     return jsonError(err);
   }
@@ -117,11 +127,7 @@ export async function POST(
         });
 
         if (!fresh) {
-          throw new AppError(
-            "CONFLICT",
-            "Draft is no longer editable.",
-            409
-          );
+          throw new AppError("CONFLICT", "Draft is no longer editable.", 409);
         }
 
         const freshAttachments = parseAttachments(fresh.attachments);
@@ -172,9 +178,7 @@ export async function POST(
 
       return jsonOk({ request: updated, attachment: metadata }, 201);
     } catch (txError) {
-      await deletePrivateAttachment(metadata.publicId, metadata.resourceType).catch(
-        () => undefined
-      );
+      await deletePrivateAttachment(metadata.publicId).catch(() => undefined);
       throw txError;
     }
   } catch (err) {
@@ -194,7 +198,11 @@ export async function DELETE(
 
     const publicId = request.nextUrl.searchParams.get("publicId")?.trim();
     if (!publicId) {
-      throw new AppError("INVALID_INPUT", "Attachment publicId is required.", 400);
+      throw new AppError(
+        "INVALID_INPUT",
+        "Attachment publicId is required.",
+        400
+      );
     }
 
     const { updated, removed } = await withTenantContext(user, async (tx) => {
@@ -267,7 +275,6 @@ export async function DELETE(
       return { updated: refreshed, removed: target };
     });
 
-    // Only delete from Cloudinary if no other request/revision in the organization references this asset
     const orgRequests = await withTenantContext(user, (tx) =>
       tx.request.findMany({
         where: { organizationId: user.organizationId },
@@ -275,12 +282,12 @@ export async function DELETE(
       })
     );
     const stillReferenced = orgRequests.some((r) =>
-      parseAttachments(r.attachments).some((a) => a.publicId === removed.publicId)
+      parseAttachments(r.attachments).some(
+        (a) => a.publicId === removed.publicId
+      )
     );
     if (!stillReferenced) {
-      await deletePrivateAttachment(removed.publicId, removed.resourceType).catch(
-        () => undefined
-      );
+      await deletePrivateAttachment(removed.publicId).catch(() => undefined);
     }
 
     return jsonOk({ request: updated });

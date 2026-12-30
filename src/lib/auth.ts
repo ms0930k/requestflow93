@@ -7,7 +7,7 @@ import { AppError } from "./errors";
 import { getAppBaseUrl } from "./env";
 
 export const SESSION_COOKIE_NAME = "rf93_session";
-const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface AuthenticatedUser {
   id: string;
@@ -32,19 +32,24 @@ export async function createSession(
   const tokenHash = hashToken(token);
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
 
-  await tx.$executeRaw`
-    SELECT rf93_auth_create_session(${userId}::uuid, ${tokenHash}, ${expiresAt.toISOString()}::timestamp(3))
-  `;
+  await tx.session.create({
+    data: {
+      userId,
+      tokenHash,
+      expiresAt,
+    },
+  });
 
   return { token, expiresAt };
 }
 
 export async function setSessionCookie(token: string, expiresAt: Date) {
   const cookieStore = await cookies();
+  const isHttps = getAppBaseUrl().startsWith("https://");
   cookieStore.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: process.env.NODE_ENV === "production" && isHttps,
     path: "/",
     expires: expiresAt,
   });
@@ -60,22 +65,9 @@ export async function destroyCurrentSession() {
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (token) {
     const tokenHash = hashToken(token);
-    await prisma.$executeRaw`SELECT rf93_auth_destroy_session(${tokenHash})`;
+    await prisma.session.deleteMany({ where: { tokenHash } });
   }
   cookieStore.delete(SESSION_COOKIE_NAME);
-}
-
-interface SessionLookupRow {
-  session_id: string;
-  expires_at: Date;
-  user_id: string;
-  organization_id: string;
-  organization_name: string;
-  name: string;
-  email: string;
-  username: string;
-  role: UserRole;
-  reviewer_id: string | null;
 }
 
 export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
@@ -84,26 +76,35 @@ export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
   if (!token) return null;
 
   const tokenHash = hashToken(token);
-  const rows = await prisma.$queryRaw<SessionLookupRow[]>`
-    SELECT * FROM rf93_auth_get_session(${tokenHash})
-  `;
-  const row = rows[0];
-  if (!row) return null;
+  const session = await prisma.session.findUnique({
+    where: { tokenHash },
+    include: {
+      user: {
+        include: {
+          organization: {
+            select: { id: true, name: true },
+          },
+        },
+      },
+    },
+  });
 
-  if (isSessionExpired(row.expires_at)) {
-    await prisma.$executeRaw`SELECT rf93_auth_destroy_session(${tokenHash})`;
+  if (!session) return null;
+
+  if (isSessionExpired(session.expiresAt)) {
+    await prisma.session.deleteMany({ where: { id: session.id } });
     return null;
   }
 
   return {
-    id: row.user_id,
-    organizationId: row.organization_id,
-    organizationName: row.organization_name,
-    name: row.name,
-    email: row.email,
-    username: row.username,
-    role: row.role,
-    reviewerId: row.reviewer_id,
+    id: session.user.id,
+    organizationId: session.user.organizationId,
+    organizationName: session.user.organization.name,
+    name: session.user.name,
+    email: session.user.email,
+    username: session.user.username,
+    role: session.user.role,
+    reviewerId: session.user.reviewerId,
   };
 }
 
@@ -132,7 +133,6 @@ export function assertCsrf(request: NextRequest) {
 
   const origin = request.headers.get("origin");
   if (!origin) {
-    // Non-browser API clients (e.g. curl/tests) may omit Origin; SameSite=Lax protects browser forms.
     const referer = request.headers.get("referer");
     if (!referer) return;
     try {
@@ -154,7 +154,8 @@ export function assertCsrf(request: NextRequest) {
 
 function isAllowedOrigin(origin: string, request: NextRequest): boolean {
   const allowed = new Set<string>();
-  const host = request.headers.get("x-forwarded-host") || request.headers.get("host");
+  const host =
+    request.headers.get("x-forwarded-host") || request.headers.get("host");
   const proto = request.headers.get("x-forwarded-proto") || "http";
   if (host) {
     allowed.add(`${proto}://${host}`);

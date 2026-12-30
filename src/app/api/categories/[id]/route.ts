@@ -34,15 +34,18 @@ export async function PATCH(
         input.name &&
         input.name.toLowerCase() !== existing.name.toLowerCase()
       ) {
-        const duplicate = await tx.category.findFirst({
+        const orgCats = await tx.category.findMany({
           where: {
             organizationId: admin.organizationId,
-            name: { equals: input.name, mode: "insensitive" },
             id: { not: categoryId },
           },
-          select: { id: true },
+          select: { name: true },
         });
-        if (duplicate) {
+        if (
+          orgCats.some(
+            (c) => c.name.toLowerCase() === input.name!.toLowerCase()
+          )
+        ) {
           throw new AppError(
             "DUPLICATE_CATEGORY",
             "A category with this name already exists.",

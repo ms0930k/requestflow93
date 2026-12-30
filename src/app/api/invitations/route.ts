@@ -38,10 +38,11 @@ export async function POST(request: NextRequest) {
     const email = normalizeIdentifier(input.email);
 
     const invitation = await withTenantContext(user, async (tx) => {
-      const existingUsers = await tx.$queryRaw<{ id: string }[]>`
-        SELECT id FROM rf93_auth_lookup_user(${email})
-      `;
-      if (existingUsers.length > 0) {
+      const existingUser = await tx.user.findUnique({
+        where: { email },
+        select: { id: true },
+      });
+      if (existingUser) {
         throw new AppError(
           "DUPLICATE_USER",
           "A user with this email already exists.",
