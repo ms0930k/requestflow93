@@ -32,6 +32,10 @@ export function AdminDashboard() {
   const [users, setUsers] = useState<OrgUser[]>([]);
   const [invitations, setInvitations] = useState<InvitationItem[]>([]);
   const [categories, setCategories] = useState<CategoryOption[]>([]);
+  const [orgCounts, setOrgCounts] = useState<{
+    users: number;
+    activeCategories: number;
+  } | null>(null);
 
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"CREATOR" | "REVIEWER">(
@@ -71,6 +75,23 @@ export function AdminDashboard() {
       const data = await res.json();
       setCategories(data.categories || []);
     }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([fetch("/api/users"), fetch("/api/categories")]).then(
+      async ([uRes, cRes]) => {
+        if (!active) return;
+        const uCount = uRes.ok ? ((await uRes.json()).users?.length ?? 0) : 0;
+        const cCount = cRes.ok
+          ? ((await cRes.json()).categories?.length ?? 0)
+          : 0;
+        setOrgCounts({ users: uCount, activeCategories: cCount });
+      }
+    );
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -215,6 +236,25 @@ export function AdminDashboard() {
       </div>
 
       <SummaryStats role={UserRole.COMPANY_ADMIN} />
+
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-3 shadow-[var(--shadow-sm)]">
+          <p className="text-xs font-medium text-[var(--fg-muted)]">
+            Organization Users
+          </p>
+          <p className="mt-1 text-xl font-semibold tabular-slashed">
+            {orgCounts ? orgCounts.users : "—"}
+          </p>
+        </div>
+        <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-3 shadow-[var(--shadow-sm)]">
+          <p className="text-xs font-medium text-[var(--fg-muted)]">
+            Active Categories
+          </p>
+          <p className="mt-1 text-xl font-semibold tabular-slashed">
+            {orgCounts ? orgCounts.activeCategories : "—"}
+          </p>
+        </div>
+      </div>
 
       <div className="flex flex-wrap gap-2 border-b border-[var(--border)]">
         {(

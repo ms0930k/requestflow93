@@ -2,31 +2,38 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg: #fafafa;
+  --bg: #f8f9fb;
   --surface: #ffffff;
-  --surface-muted: #f4f4f5;
+  --surface-elevated: #ffffff;
+  --surface-muted: #f1f3f5;
   --border: #e4e4e7;
-  --fg: #18181b;
+  --border-strong: #d4d4d8;
+  --fg: #09090b;
   --fg-muted: #52525b;
   --accent: #18181b;
   --accent-fg: #ffffff;
   --ring: #2563eb;
-  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.04);
-  --shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.06);
+  --shadow-sm: 0 1px 2px 0 rgb(9 9 11 / 0.04);
+  --shadow-md: 0 8px 24px -6px rgb(9 9 11 / 0.08), 0 2px 6px -2px rgb(9 9 11 / 0.04);
+  --shadow-accent: 0 10px 28px -8px rgb(37 99 235 / 0.16);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .dark {
-  --bg: #09090b;
-  --surface: #111113;
-  --surface-muted: #18181b;
-  --border: #27272a;
+  --bg: #070709;
+  --surface: #101014;
+  --surface-elevated: #16161c;
+  --surface-muted: #1b1b22;
+  --border: #25252e;
+  --border-strong: #363642;
   --fg: #fafafa;
   --fg-muted: #a1a1aa;
   --accent: #fafafa;
   --accent-fg: #09090b;
   --ring: #60a5fa;
-  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.35);
-  --shadow-md: 0 6px 18px -4px rgb(0 0 0 / 0.5);
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.4);
+  --shadow-md: 0 12px 32px -8px rgb(0 0 0 / 0.65), 0 2px 6px -2px rgb(0 0 0 / 0.4);
+  --shadow-accent: 0 12px 32px -8px rgb(59 130 246 / 0.22);
 }
 
 body {
@@ -35,10 +42,53 @@ body {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  transition: background-color 300ms ease, color 300ms ease;
 }
 
 .tabular-slashed {
   font-variant-numeric: tabular-nums slashed-zero;
+}
+
+.hero-atmosphere {
+  background-image:
+    radial-gradient(60% 55% at 20% 0%, rgb(37 99 235 / 0.08) 0%, transparent 70%),
+    radial-gradient(50% 50% at 85% 15%, rgb(16 185 129 / 0.06) 0%, transparent 70%);
+}
+
+.dark .hero-atmosphere {
+  background-image:
+    radial-gradient(60% 55% at 20% 0%, rgb(59 130 246 / 0.14) 0%, transparent 70%),
+    radial-gradient(50% 50% at 85% 15%, rgb(16 185 129 / 0.09) 0%, transparent 70%);
+}
+
+@keyframes rf-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes rf-dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: rf-fade-up 420ms var(--ease-out) both;
+}
+
+.animate-dialog-in {
+  animation: rf-dialog-in 220ms var(--ease-out) both;
 }
 
 :focus-visible {
@@ -51,6 +101,7 @@ body {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }

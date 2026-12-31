@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { UserRole } from "@prisma/client";
-import { ROLE_DISPLAY, ThemeToggle, btnClass } from "./ui";
+import { BrandMark, ROLE_DISPLAY, ThemeToggle, btnClass } from "./ui";
 
 export interface ClientUser {
   id: string;
@@ -45,9 +45,10 @@ export function AppShell({
           <div className="flex items-center gap-3 min-w-0">
             <Link
               href="/dashboard"
-              className="font-semibold tracking-tight text-sm whitespace-nowrap"
+              className="inline-flex items-center gap-2 font-semibold tracking-tight text-sm whitespace-nowrap"
             >
-              RequestFlow93
+              <BrandMark className="h-5 w-5" />
+              <span>RequestFlow93</span>
             </Link>
             <span className="text-[var(--border)] hidden xs:inline">/</span>
             <span className="text-sm text-[var(--fg-muted)] truncate">
