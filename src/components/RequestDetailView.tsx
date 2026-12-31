@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChangeEvent, FormEvent, useCallback, useEffect, useState } from "react";
+import { ChangeEvent, DragEvent, FormEvent, useCallback, useEffect, useState } from "react";
 import { AuditAction, RequestStatus, UserRole } from "@prisma/client";
 import type { AttachmentMetadata } from "@/lib/validation";
 import type { ClientUser } from "./AppShell";
@@ -86,6 +86,7 @@ export function RequestDetailView({
   const [editCategoryId, setEditCategoryId] = useState("");
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
 
   const [confirmAction, setConfirmAction] = useState<
     null | "SUBMIT" | "CANCEL" | "APPROVE" | "REJECT"
@@ -238,11 +239,7 @@ export function RequestDetailView({
     }
   }
 
-  async function handleUpload(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-
+  async function uploadFile(file: File) {
     setActionError(null);
     setUploading(true);
     try {
@@ -261,6 +258,19 @@ export function RequestDetailView({
     } finally {
       setUploading(false);
     }
+  }
+
+  async function handleUpload(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (file) await uploadFile(file);
+  }
+
+  async function handleDrop(e: DragEvent<HTMLLabelElement>) {
+    e.preventDefault();
+    setDragActive(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file && !uploading) await uploadFile(file);
   }
 
   async function handleRemoveAttachment(publicId: string) {
@@ -528,30 +538,53 @@ export function RequestDetailView({
             </section>
           )}
 
-          <section className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3">
+          <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4 shadow-[var(--shadow-sm)]">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-sm font-semibold">Attachments</h2>
-              {canEditDraft && (
-                <label className="px-3 py-1 text-xs font-medium rounded border border-[var(--border)] hover:bg-[var(--surface-muted)] cursor-pointer">
-                  {uploading ? "Uploading..." : "Upload file"}
-                  <input
-                    type="file"
-                    disabled={uploading}
-                    onChange={handleUpload}
-                    className="hidden"
-                  />
-                </label>
-              )}
+              <span className="text-xs text-[var(--fg-muted)] tabular-slashed">
+                {request.attachments.length} / 5 files · max 4 MB
+              </span>
             </div>
+
+            {canEditDraft && (
+              <label
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragActive(true);
+                }}
+                onDragLeave={() => setDragActive(false)}
+                onDrop={handleDrop}
+                className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed px-4 py-5 text-center transition-colors cursor-pointer ${
+                  dragActive
+                    ? "border-[var(--ring)] bg-[var(--surface-muted)]"
+                    : "border-[var(--border)] bg-[var(--bg)] hover:border-[var(--border-strong)]"
+                }`}
+              >
+                <span className="text-xs font-medium">
+                  {uploading
+                    ? "Uploading attachment..."
+                    : "Drop a file here or click to browse"}
+                </span>
+                <span className="mt-1 text-[11px] text-[var(--fg-muted)]">
+                  PDF, PNG, JPEG, WebP, GIF, TXT, CSV, DOCX, XLSX
+                </span>
+                <input
+                  type="file"
+                  disabled={uploading}
+                  onChange={handleUpload}
+                  className="hidden"
+                />
+              </label>
+            )}
 
             {request.attachments.length === 0 ? (
               <p className="text-xs text-[var(--fg-muted)]">No attachments.</p>
             ) : (
-              <ul className="divide-y divide-[var(--border)]">
+              <ul className="space-y-2">
                 {request.attachments.map((att) => (
                   <li
                     key={att.publicId}
-                    className="py-2 flex items-center justify-between gap-3 text-sm"
+                    className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 flex items-center justify-between gap-3 text-sm"
                   >
                     <div className="min-w-0">
                       <a
@@ -562,7 +595,7 @@ export function RequestDetailView({
                       >
                         {att.originalFilename}
                       </a>
-                      <span className="text-xs text-[var(--fg-muted)]">
+                      <span className="text-xs text-[var(--fg-muted)] tabular-slashed">
                         {att.mimeType} · {formatBytes(att.size)}
                       </span>
                     </div>
@@ -570,7 +603,7 @@ export function RequestDetailView({
                       <button
                         type="button"
                         onClick={() => handleRemoveAttachment(att.publicId)}
-                        className="text-xs text-rose-600 hover:underline cursor-pointer shrink-0"
+                        className="text-xs font-medium text-rose-600 hover:underline cursor-pointer shrink-0 whitespace-nowrap"
                       >
                         Remove
                       </button>
