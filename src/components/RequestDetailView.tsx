@@ -9,7 +9,9 @@ import type { ClientUser } from "./AppShell";
 import type { CategoryOption } from "./RequestTable";
 import {
   ConfirmDialog,
+  RequestIdBadge,
   StatusBadge,
+  btnClass,
   formatBytes,
   formatDateTime,
 } from "./ui";
@@ -170,7 +172,13 @@ export function RequestDetailView({
 
   if (loading) {
     return (
-      <p className="text-sm text-[var(--fg-muted)]">Loading request...</p>
+      <div className="space-y-6">
+        <div className="h-5 w-32 rounded bg-[var(--surface-muted)] animate-pulse" />
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 h-64 rounded-lg border border-[var(--border)] bg-[var(--surface)] animate-pulse" />
+          <div className="h-64 rounded-lg border border-[var(--border)] bg-[var(--surface)] animate-pulse" />
+        </div>
+      </div>
     );
   }
 
@@ -339,7 +347,7 @@ export function RequestDetailView({
             <button
               type="button"
               onClick={() => setEditing(true)}
-              className="px-3 py-1.5 text-xs font-medium rounded border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-muted)] cursor-pointer"
+              className={btnClass("secondary", "sm")}
             >
               Edit draft
             </button>
@@ -348,7 +356,7 @@ export function RequestDetailView({
             <button
               type="button"
               onClick={() => setConfirmAction("SUBMIT")}
-              className="px-3 py-1.5 text-xs font-medium rounded bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 cursor-pointer"
+              className={btnClass("primary", "sm")}
             >
               Submit for review
             </button>
@@ -357,7 +365,7 @@ export function RequestDetailView({
             <button
               type="button"
               onClick={() => setConfirmAction("CANCEL")}
-              className="px-3 py-1.5 text-xs font-medium rounded border border-rose-300 text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/40 cursor-pointer"
+              className={btnClass("destructive", "sm")}
             >
               Cancel request
             </button>
@@ -367,7 +375,7 @@ export function RequestDetailView({
               type="button"
               disabled={busy}
               onClick={handleRevise}
-              className="px-3 py-1.5 text-xs font-medium rounded bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 cursor-pointer"
+              className={btnClass("primary", "sm")}
             >
               Create revision
             </button>
@@ -380,7 +388,7 @@ export function RequestDetailView({
                   setReviewNote("");
                   setConfirmAction("APPROVE");
                 }}
-                className="px-3 py-1.5 text-xs font-medium rounded bg-emerald-700 text-white hover:bg-emerald-800 cursor-pointer"
+                className={btnClass("success", "sm")}
               >
                 Approve
               </button>
@@ -390,7 +398,7 @@ export function RequestDetailView({
                   setReviewNote("");
                   setConfirmAction("REJECT");
                 }}
-                className="px-3 py-1.5 text-xs font-medium rounded bg-rose-600 text-white hover:bg-rose-700 cursor-pointer"
+                className={btnClass("destructive", "sm")}
               >
                 Reject
               </button>
@@ -488,14 +496,15 @@ export function RequestDetailView({
               <>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <RequestIdBadge id={request.id} />
                       <StatusBadge status={request.status} />
-                      <span className="text-xs text-[var(--fg-muted)]">
+                      <span className="text-xs tabular-slashed text-[var(--fg-muted)]">
                         {request.category.name} · Revision v
                         {request.revisionNumber}
                       </span>
                     </div>
-                    <h1 className="mt-2 text-xl font-semibold">
+                    <h1 className="mt-2.5 text-xl font-semibold tracking-tight">
                       {request.title}
                     </h1>
                   </div>

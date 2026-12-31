@@ -1,36 +1,41 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { RequestStatus, UserRole } from "@prisma/client";
 
 export const STATUS_DISPLAY: Record<
   RequestStatus,
-  { label: string; className: string }
+  { label: string; dotClass: string; className: string }
 > = {
   DRAFT: {
     label: "Draft",
+    dotClass: "bg-zinc-500 dark:bg-zinc-400",
     className:
-      "bg-zinc-100 text-zinc-700 border-zinc-300 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700",
+      "bg-zinc-100 text-zinc-700 border-zinc-300 dark:bg-zinc-800/80 dark:text-zinc-300 dark:border-zinc-700",
   },
   SUBMITTED: {
     label: "Under Review",
+    dotClass: "bg-blue-600 dark:bg-blue-400",
     className:
-      "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800",
+      "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800",
   },
   APPROVED: {
     label: "Accepted",
+    dotClass: "bg-emerald-600 dark:bg-emerald-400",
     className:
-      "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800",
+      "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800",
   },
   REJECTED: {
     label: "Rejected",
+    dotClass: "bg-rose-600 dark:bg-rose-400",
     className:
-      "bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800",
+      "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800",
   },
   CANCELLED: {
     label: "Cancelled",
+    dotClass: "bg-zinc-400 dark:bg-zinc-500",
     className:
-      "bg-zinc-100 text-zinc-500 border-zinc-200 dark:bg-zinc-900 dark:text-zinc-500 dark:border-zinc-800",
+      "bg-zinc-100 text-zinc-500 border-zinc-200 dark:bg-zinc-900 dark:text-zinc-400 dark:border-zinc-800",
   },
 };
 
@@ -40,13 +45,58 @@ export const ROLE_DISPLAY: Record<UserRole, string> = {
   CREATOR: "Creator",
 };
 
+export function btnClass(
+  variant: "primary" | "secondary" | "destructive" | "success" = "secondary",
+  size: "sm" | "md" = "md"
+): string {
+  const base =
+    "inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap rounded-md transition-colors disabled:opacity-50 disabled:pointer-events-none cursor-pointer";
+  const sizing = size === "sm" ? "h-8 px-3 text-xs" : "h-9 px-3.5 text-sm";
+  const styles =
+    variant === "primary"
+      ? "bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 shadow-[var(--shadow-sm)]"
+      : variant === "destructive"
+        ? "bg-rose-600 text-white hover:bg-rose-700 shadow-[var(--shadow-sm)]"
+        : variant === "success"
+          ? "bg-emerald-700 text-white hover:bg-emerald-800 shadow-[var(--shadow-sm)]"
+          : "border border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] hover:bg-[var(--surface-muted)] shadow-[var(--shadow-sm)]";
+  return `${base} ${sizing} ${styles}`;
+}
+
 export function StatusBadge({ status }: { status: RequestStatus }) {
   const cfg = STATUS_DISPLAY[status];
   return (
     <span
-      className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded border ${cfg.className}`}
+      className={`inline-flex items-center gap-1.5 px-2 py-0.5 text-xs font-medium rounded-md border whitespace-nowrap ${cfg.className}`}
     >
+      <span className={`h-1.5 w-1.5 rounded-full ${cfg.dotClass}`} aria-hidden="true" />
       {cfg.label}
+    </span>
+  );
+}
+
+export function RequestIdBadge({ id }: { id: string }) {
+  const [copied, setCopied] = useState(false);
+  const shortId = id.replace(/-/g, "").slice(0, 10).toUpperCase();
+
+  function handleCopy() {
+    navigator.clipboard.writeText(id);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }
+
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 text-xs font-mono tabular-slashed text-[var(--fg)]">
+      <span title={id}>{shortId}</span>
+      <button
+        type="button"
+        onClick={handleCopy}
+        aria-label={`Copy full request UUID ${id}`}
+        title="Copy full UUID"
+        className="text-[11px] font-sans font-medium text-[var(--fg-muted)] hover:text-[var(--fg)] cursor-pointer whitespace-nowrap"
+      >
+        {copied ? "Copied" : "Copy"}
+      </button>
     </span>
   );
 }
@@ -93,10 +143,26 @@ export function ThemeToggle() {
       type="button"
       onClick={toggle}
       aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-      className="px-2.5 py-1.5 text-xs font-medium rounded border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer"
+      className={btnClass("secondary", "sm")}
     >
       {dark ? "Light" : "Dark"}
     </button>
+  );
+}
+
+export function TableSkeleton({ rows = 5 }: { rows?: number }) {
+  return (
+    <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
+      <div className="h-10 border-b border-[var(--border)] bg-[var(--surface-muted)]" />
+      <div className="divide-y divide-[var(--border)]">
+        {Array.from({ length: rows }).map((_, i) => (
+          <div key={i} className="px-4 py-3.5 flex items-center justify-between gap-4">
+            <div className="h-4 w-48 rounded bg-[var(--surface-muted)] animate-pulse" />
+            <div className="h-4 w-24 rounded bg-[var(--surface-muted)] animate-pulse" />
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -121,6 +187,15 @@ export function ConfirmDialog({
   onCancel: () => void;
   children?: React.ReactNode;
 }) {
+  useEffect(() => {
+    if (!open) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape" && !busy) onCancel();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, busy, onCancel]);
+
   if (!open) return null;
 
   return (
@@ -130,18 +205,18 @@ export function ConfirmDialog({
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
     >
-      <div className="w-full max-w-md rounded-lg border border-[var(--border)] bg-[var(--surface)] p-5 shadow-lg">
+      <div className="w-full max-w-md rounded-lg border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[var(--shadow-md)]">
         <h2 id="confirm-dialog-title" className="text-base font-semibold">
           {title}
         </h2>
         <p className="mt-1.5 text-sm text-[var(--fg-muted)]">{description}</p>
         {children && <div className="mt-4">{children}</div>}
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
           <button
             type="button"
             disabled={busy}
             onClick={onCancel}
-            className="px-3 py-1.5 text-sm rounded border border-[var(--border)] hover:bg-[var(--surface-muted)] disabled:opacity-50 cursor-pointer"
+            className={btnClass("secondary", "sm")}
           >
             Cancel
           </button>
@@ -149,11 +224,7 @@ export function ConfirmDialog({
             type="button"
             disabled={busy}
             onClick={onConfirm}
-            className={`px-3 py-1.5 text-sm font-medium rounded text-white disabled:opacity-50 cursor-pointer ${
-              destructive
-                ? "bg-rose-600 hover:bg-rose-700"
-                : "bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
-            }`}
+            className={btnClass(destructive ? "destructive" : "primary", "sm")}
           >
             {busy ? "Processing..." : confirmLabel}
           </button>

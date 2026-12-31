@@ -1,6 +1,11 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { RequestDetailView } from "@/components/RequestDetailView";
+
+export const metadata: Metadata = {
+  title: "Request Details",
+};
 
 export default async function RequestDetailPage({
   params,
