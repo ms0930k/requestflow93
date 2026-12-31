@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import type { UserRole } from "@prisma/client";
-import { ROLE_DISPLAY, ThemeToggle } from "@/components/ui";
+import { ROLE_DISPLAY, ThemeToggle, btnClass } from "@/components/ui";
 
 interface InvitationInfo {
   email: string;
@@ -87,9 +87,13 @@ export default function AcceptInvitePage() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="px-4 h-14 flex items-center justify-between max-w-5xl w-full mx-auto">
-        <span className="font-semibold text-sm tracking-tight">RequestFlow93</span>
-        <ThemeToggle />
+      <header className="border-b border-[var(--border)] bg-[var(--surface)]">
+        <div className="px-4 sm:px-6 h-14 flex items-center justify-between max-w-6xl w-full mx-auto">
+          <Link href="/" className="font-semibold text-sm tracking-tight">
+            RequestFlow93
+          </Link>
+          <ThemeToggle />
+        </div>
       </header>
 
       <main className="flex-1 flex items-center justify-center px-4 pb-12">
@@ -209,7 +213,7 @@ export default function AcceptInvitePage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full rounded bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 cursor-pointer"
+                  className={`w-full ${btnClass("primary", "md")}`}
                 >
                   {submitting ? "Creating account..." : "Complete setup"}
                 </button>

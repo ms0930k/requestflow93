@@ -2,8 +2,12 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "RequestFlow93",
-  description: "Local organizational request management and approval platform",
+  title: {
+    default: "RequestFlow93 — Clear requests. Controlled approvals.",
+    template: "%s | RequestFlow93",
+  },
+  description:
+    "Multi-tenant organizational request management and approval platform with role-based access control and controlled workflows.",
 };
 
 const themeScript = `
@@ -27,7 +31,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col overflow-x-hidden">{children}</body>
     </html>
   );
 }
