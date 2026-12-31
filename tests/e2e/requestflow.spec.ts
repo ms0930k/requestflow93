@@ -12,7 +12,7 @@ test.describe("RequestFlow93 End-to-End Journeys", () => {
 
     // 1. Theme toggle on login page
     await page.goto("/login");
-    const themeBtn = page.getByRole("button", { name: /switch to (dark|light) mode/i });
+    const themeBtn = page.getByRole("switch", { name: /switch to (dark|light) mode/i });
     await expect(themeBtn).toBeVisible();
     await themeBtn.click();
     await expect(page.locator("html")).toHaveClass(/dark/);
