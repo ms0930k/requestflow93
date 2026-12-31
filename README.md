@@ -2,7 +2,7 @@
 
 Multi-tenant organizational request management and approval platform with hierarchical role-based access control, PostgreSQL Row-Level Security (RLS), atomic concurrency protection, and private attachment delivery.
 
-- **Live Deployment:** `[TBD — Add Vercel Deployment URL]`
+- **Live Deployment:** [https://requestflow93.vercel.app/](https://requestflow93.vercel.app/)
 
 ## Demo Video
 
