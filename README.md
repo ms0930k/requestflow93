@@ -2,6 +2,10 @@
 
 Self-contained, offline-capable local demonstration branch of **RequestFlow93** — a multi-tenant organizational request management and approval platform built with Next.js App Router, TypeScript, Prisma, embedded SQLite, and private local filesystem storage.
 
+## Demo Video
+
+- **Watch Demo:** [RequestFlow93 Walkthrough Video](https://drive.google.com/file/d/1Pez1RQ5ozoXyS4YKw8iPi-SoF4hoLT9e/view?usp=sharing)
+
 > **Production Branch:** See the [`main`](../../tree/main) branch for the production-oriented implementation using Neon PostgreSQL (with Row-Level Security and restricted `rf93_app` role privilege separation), Cloudinary private attachment storage, and Vercel deployment.
 
 ---
