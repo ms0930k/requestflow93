@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import { UserRole } from "@prisma/client";
-import { CategoryOption, RequestTable } from "./RequestTable";
+import { CategoryOption, RequestTable, SummaryStats } from "./RequestTable";
+import { btnClass } from "./ui";
 
 export function CreatorDashboard() {
   const router = useRouter();
@@ -52,10 +53,10 @@ export function CreatorDashboard() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold">My Requests</h1>
-          <p className="text-sm text-[var(--fg-muted)]">
+          <h1 className="text-xl font-semibold tracking-tight">My Requests</h1>
+          <p className="mt-1 text-sm text-[var(--fg-muted)]">
             Create drafts, attach supporting documents, and track approvals.
           </p>
         </div>
@@ -63,23 +64,25 @@ export function CreatorDashboard() {
         <button
           type="button"
           onClick={() => setShowNew((v) => !v)}
-          className="rounded bg-zinc-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 cursor-pointer"
+          className={btnClass(showNew ? "secondary" : "primary", "md")}
         >
           {showNew ? "Close" : "New request"}
         </button>
       </div>
 
+      <SummaryStats role={UserRole.CREATOR} />
+
       {showNew && (
         <form
           onSubmit={handleCreate}
-          className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4"
+          className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4 shadow-[var(--shadow-sm)]"
         >
           <h2 className="text-sm font-semibold">Create draft request</h2>
 
           {error && (
             <div
               role="alert"
-              className="rounded border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300"
+              className="rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300"
             >
               {error}
             </div>
@@ -100,7 +103,7 @@ export function CreatorDashboard() {
                 maxLength={160}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="w-full rounded border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-zinc-500"
+                className="w-full h-9 rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 text-sm"
               />
             </div>
 
@@ -116,7 +119,7 @@ export function CreatorDashboard() {
                 required
                 value={categoryId}
                 onChange={(e) => setCategoryId(e.target.value)}
-                className="w-full rounded border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-zinc-500"
+                className="w-full h-9 rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 text-sm"
               >
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -141,7 +144,7 @@ export function CreatorDashboard() {
               maxLength={5000}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full rounded border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-zinc-500"
+              className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm"
             />
           </div>
 
@@ -149,7 +152,7 @@ export function CreatorDashboard() {
             <button
               type="submit"
               disabled={submitting || !categoryId}
-              className="rounded bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 cursor-pointer"
+              className={btnClass("primary", "md")}
             >
               {submitting ? "Creating..." : "Save as draft"}
             </button>

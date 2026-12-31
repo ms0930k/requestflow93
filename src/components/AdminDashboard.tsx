@@ -2,8 +2,8 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { UserRole } from "@prisma/client";
-import { ROLE_DISPLAY, formatDateTime } from "./ui";
-import { CategoryOption, RequestTable } from "./RequestTable";
+import { ROLE_DISPLAY, btnClass, formatDateTime } from "./ui";
+import { CategoryOption, RequestTable, SummaryStats } from "./RequestTable";
 
 interface OrgUser {
   id: string;
@@ -205,14 +205,18 @@ export function AdminDashboard() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-semibold">Organization Administration</h1>
-        <p className="text-sm text-[var(--fg-muted)]">
+        <h1 className="text-xl font-semibold tracking-tight">
+          Organization Administration
+        </h1>
+        <p className="mt-1 text-sm text-[var(--fg-muted)]">
           Monitor organization requests, manage team onboarding, and configure
           categories.
         </p>
       </div>
 
-      <div className="flex gap-2 border-b border-[var(--border)]">
+      <SummaryStats role={UserRole.COMPANY_ADMIN} />
+
+      <div className="flex flex-wrap gap-2 border-b border-[var(--border)]">
         {(
           [
             ["requests", "All requests"],
@@ -326,7 +330,7 @@ export function AdminDashboard() {
             <div className="flex items-center justify-between gap-4">
               <button
                 type="submit"
-                className="rounded bg-zinc-900 px-3.5 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 cursor-pointer"
+                className={btnClass("primary", "sm")}
               >
                 Create invitation link
               </button>
@@ -480,7 +484,7 @@ export function AdminDashboard() {
             </div>
             <button
               type="submit"
-              className="rounded bg-zinc-900 px-3.5 py-1.5 text-sm font-medium text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200 cursor-pointer"
+              className={btnClass("primary", "sm")}
             >
               Add category
             </button>
